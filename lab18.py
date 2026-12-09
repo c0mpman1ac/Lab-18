@@ -216,3 +216,82 @@ y_test_prob = final_model.predict_proba(X_test)[:, 1]
 pred_test = (y_test_prob >= best_t).astype(int)
 tn, fp, fn, tp = confusion_matrix(y_test, pred_test).ravel()
 print(f'Стоимость на тесте с новым порогом: {fn*FN + fp*FP}')
+
+# Интерфейс оператора
+
+print("\n" + "=" * 50)
+print("Симуляция рабочего места оператора")
+print("=" * 50)
+print("В реальном банке оператор видит ТОЛЬКО спорные случаи (Серую зону 0.4 - 0.6).")
+print("Автоматически одобренные и заблокированные транзакции до него не доходят.\n")
+
+# Считаем вероятности для всего теста
+all_probs = final_model.predict_proba(X_test)[:, 1]
+
+# Ищем реальные транзакции, которые попали в серую зону
+gray_zone_idx = np.where((all_probs >= 0.4) & (all_probs <= 0.6))[0]
+
+demo_indices = []
+demo_probs = []
+
+# Берем все настоящие "серые" транзакции
+if len(gray_zone_idx) > 0:
+    print(f"В тесте найдено {len(gray_zone_idx)} реальных транзакций в серой зоне.")
+    demo_indices.extend(gray_zone_idx)
+    demo_probs.extend([all_probs[i] for i in gray_zone_idx])
+
+# Если их меньше 10, добиваем случайными, имитируя серую зону для интерфейса
+if len(demo_indices) < 10:
+    needed = 10 - len(demo_indices)
+    print(f"Для демонстрации интерфейса добавим {needed} имитаций серой зоны.\n")
+    # Берем случайные транзакции, которых еще нет в списке
+    other_idx = list(set(range(len(X_test))) - set(demo_indices))
+    extra_indices = random.sample(other_idx, needed)
+
+    demo_indices.extend(extra_indices)
+    # Принудительно ставим им вероятность в диапазоне 0.41 - 0.59 для симуляции
+    demo_probs.extend([random.uniform(0.41, 0.59) for _ in range(needed)])
+
+print("Нажмите Enter для начала сессии...")
+input()
+
+for i, idx in enumerate(demo_indices):
+    transaction = X_test.iloc[[idx]]
+    true_class = y_test.iloc[idx]
+    # Используем нашу заранее подготовленную вероятность (реальную или имитацию)
+    prob = demo_probs[i]
+
+    amount = transaction['Amount'].values[0]
+    v1 = transaction['V1'].values[0]
+
+    print("\n" + "-" * 50)
+    print(f"ВХОДЯЩАЯ ТРАНЗАКЦИЯ {i + 1}/10 (ID в базе: {idx})")
+    print(f"Сумма: {amount:.2f} | Признак V1: {v1:.2f}")
+    print(f"Вероятность мошенничества (по модели): {prob:.3f}")
+    print("Статус: ⚠️ СЕРРАЯ ЗОНА. Требуется решение оператора.")
+    print("Выберите действие:")
+    print("  1 - Одобрить транзакцию (Вы уверены, что это клиент)")
+    print("  2 - Запросить 2FA (Отправить клиенту SMS-код)")
+    print("  3 - Заблокировать транзакцию и карту (Вы уверены, что это мошенник)")
+
+    choice = input("Ваш выбор (1/2/3): ")
+
+    if choice == '1':
+        print(">> РЕШЕНИЕ ОПЕРАТОРА: Транзакция одобрена.")
+    elif choice == '2':
+        print(">> РЕШЕНИЕ ОПЕРАТОРА: Отправлен запрос 2FA (SMS). Ожидание кода от клиента...")
+    elif choice == '3':
+        print(">> РЕШЕНИЕ ОПЕРАТОРА: Транзакция заблокирована, карта заморожена.")
+    else:
+        print(">> ОШИБКА ВВОДА: Неверная команда. Транзакция заморожена до выяснения.")
+
+    # Выводим правильный ответ для проверки (оператор ошибся или нет)
+    truth = "МОШЕННИЧЕСТВО" if int(true_class) == 1 else "НОРМА"
+    print(f"(Справка для проверки: на самом деле транзакция была {truth})")
+
+    if i < len(demo_indices) - 1:
+        print("\nНажмите Enter для перехода к следующей транзакции...")
+        input()
+
+print("\n" + "=" * 50)
+print("Сессия оператора завершена.")
